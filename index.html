@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DNS Transport Lab</title>
+<meta name="claude:search" content="Interactive lab comparing DNS over UDP, DoT, DoH and DoQ. Move sliders for round-trip time and packet loss to see latency for new and reused connections, browse the measured results of the CS322 project, and see why each transport needs one to three round trips. Runs in the browser as a simulator calibrated on measured data.">
+<style>
+:root{--bg:#f3f5f9;--card:#fff;--ink:#1b2333;--muted:#6b7280;--line:#e1e6ef;--navy:#14213d;--accent:#2563eb;--udp:#6b7280;--dot:#2563eb;--doh:#dc2626;--doq:#16a34a;--track:#eef1f6}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1424;--card:#172036;--ink:#e6ebf5;--muted:#9aa6bd;--line:#26314d;--navy:#0a1020;--track:#202b45}}
+:root[data-theme="dark"]{--bg:#0e1424;--card:#172036;--ink:#e6ebf5;--muted:#9aa6bd;--line:#26314d;--navy:#0a1020;--track:#202b45}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.banner{background:#fff7e0;color:#5a4300;border-bottom:1px solid #f1d98a;padding:8px 24px;font-size:13px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .banner{background:#3a2e08;color:#f6e3a1;border-color:#5b4a14}}
+:root[data-theme="dark"] .banner{background:#3a2e08;color:#f6e3a1;border-color:#5b4a14}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,-apple-system,Calibri,sans-serif}
+header{background:var(--navy);color:#fff;padding:14px 24px;display:flex;align-items:center;justify-content:space-between}
+header h1{margin:0;font:600 20px Georgia,serif}
+header small{color:#b9c4dc;display:block;font:12px "Segoe UI",sans-serif;margin-top:2px}
+.pill{padding:4px 12px;border-radius:99px;font-size:12px;font-weight:600;background:#334266;color:#dbe4f7}
+.pill.running{background:#f59e0b;color:#1b1300}.pill.done{background:#16a34a;color:#fff}.pill.error{background:#dc2626;color:#fff}
+main{display:grid;grid-template-columns:300px 1fr;gap:18px;padding:18px 24px;max-width:1280px;margin:0 auto}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h2{margin:0 0 12px;font-size:15px}
+label{display:flex;justify-content:space-between;font-weight:600;margin-top:12px}
+label span{color:var(--accent);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}
+button{font:inherit;cursor:pointer}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:4px 10px;font-size:12px}
+.chip:hover{border-color:var(--accent)}
+.run{width:100%;margin-top:16px;padding:11px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-weight:700;font-size:15px}
+.run.cancel{background:#dc2626}
+.run:disabled{opacity:.6;cursor:not-allowed}
+.progress{height:8px;background:var(--track);border-radius:4px;margin-top:12px;overflow:hidden}
+.progress div{height:100%;width:0;background:var(--accent);transition:width .25s}
+.phase{margin-top:6px;font-size:12px;color:var(--muted);min-height:18px}
+.tabs{display:flex;gap:4px;margin-bottom:12px}
+.tab{padding:8px 16px;border:1px solid var(--line);border-bottom:0;border-radius:8px 8px 0 0;background:var(--bg);color:var(--muted);font-weight:600}
+.tab.active{background:var(--card);color:var(--ink)}
+.panel{display:none}.panel.active{display:block}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+@media(max-width:1100px){.grid{grid-template-columns:1fr}}
+.t-card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--card);border-left:5px solid var(--c)}
+.t-card h3{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;align-items:center}
+.badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--track);color:var(--muted)}
+.badge.bad{background:#fee2e2;color:#991b1b}
+.row{margin:8px 0}
+.row .lbl{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:3px}
+.row .lbl b{color:var(--ink);font-variant-numeric:tabular-nums}
+.track{position:relative;height:16px;background:var(--track);border-radius:4px}
+.fill{position:absolute;left:0;top:0;bottom:0;background:var(--c);border-radius:4px;transition:width .5s}
+.fill.warm{opacity:.55}
+.whisk{position:absolute;top:2px;bottom:2px;width:3px;background:var(--ink);opacity:.55;border-radius:2px;transition:left .5s}
+.waiting{color:var(--muted);font-style:italic;padding:18px 0}
+.legend{font-size:12px;color:var(--muted);margin:10px 0 0}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600;font-size:12px}
+.tools{display:flex;gap:8px;margin-top:10px}
+.tools button{padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.controls{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.controls select{font:inherit;padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.chart{display:flex;gap:18px;align-items:flex-end;height:260px;padding:10px 6px 0;border-bottom:1px solid var(--line)}
+.group{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+.bars{display:flex;gap:3px;align-items:flex-end;flex:1}
+.bar{flex:1;background:var(--c);border-radius:3px 3px 0 0;position:relative;min-height:2px;transition:height .4s}
+.bar span{position:absolute;top:-15px;left:50%;transform:translateX(-50%);font-size:9.5px;color:var(--muted);white-space:nowrap}
+.glabels{display:flex;gap:18px;padding:6px 6px 0}
+.glabels div{flex:1;text-align:center;font-size:12px;color:var(--muted)}
+.key{display:flex;gap:14px;margin-top:10px;font-size:12px}
+.key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;background:var(--c)}
+.tl{margin:14px 0}
+.tl h3{margin:0 0 6px;font-size:14px}
+.seq{display:flex;height:30px;border-radius:6px;overflow:hidden}
+.seq div{display:flex;align-items:center;justify-content:center;color:#fff;font-size:11.5px;font-weight:600;border-right:2px solid var(--card);white-space:nowrap;overflow:hidden}
+.note{color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>DNS Transport Lab</h1><small>UDP vs DoT vs DoH vs DoQ: live latency, loss and overhead (CS322 project)</small></div>
+  <div id="pill" class="pill">idle</div>
+</header>
+<div class="banner"><b>Hosted demo.</b> Latencies here are simulated in your browser from the testbed’s measured costs and the same loss model; they are not live network queries. The Project results tab shows the real measurements. The downloadable testbed runs real UDP, DoT, DoH and DoQ queries.</div>
+<main>
+  <section class="card">
+    <h2>Network conditions</h2>
+    <div class="presets" id="presets"></div>
+    <label>Round-trip time <span id="rttv">20 ms</span></label>
+    <input id="rtt" type="range" min="0" max="200" step="5" value="20">
+    <label>Packet loss <span id="lossv">0 %</span></label>
+    <input id="loss" type="range" min="0" max="10" step="0.5" value="0">
+    <label>Queries per test <span id="nv">20</span></label>
+    <input id="n" type="range" min="5" max="60" step="5" value="20">
+    <button id="run" class="run">Run experiment</button>
+    <div class="progress"><div id="bar"></div></div>
+    <div class="phase" id="phase"></div>
+  </section>
+  <section>
+    <div class="tabs">
+      <button class="tab active" data-tab="live">Live run</button>
+      <button class="tab" data-tab="saved">Project results</button>
+      <button class="tab" data-tab="how">How it works</button>
+    </div>
+    <div id="live" class="panel active">
+      <div class="card">
+        <h2 id="liveTitle">Run an experiment to see results</h2>
+        <div class="grid" id="cards"></div>
+        <p class="legend">Dark bar = new connection for every query (cold). Light bar = one reused connection (warm). The thin marker is the 95th percentile.</p>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <h2>Run history (median ms: cold / warm)</h2>
+        <table id="hist"><thead><tr><th>#</th><th>RTT</th><th>Loss</th><th>UDP</th><th>DoT</th><th>DoH</th><th>DoQ</th></tr></thead><tbody></tbody></table>
+        <div class="tools"><button id="clear">Clear</button></div>
+      </div>
+    </div>
+    <div id="saved" class="panel">
+      <div class="card">
+        <h2>Results collected for the final report</h2>
+        <div class="controls">
+          <label style="margin:0">Metric&nbsp;<select id="metric"><option value="median">Median</option><option value="p95">95th percentile</option><option value="p99">99th percentile</option></select></label>
+          <label style="margin:0">Connection&nbsp;<select id="mode"><option value="cold">New (cold)</option><option value="warm">Reused (warm)</option></select></label>
+          <label style="margin:0"><input type="checkbox" id="logy">&nbsp;Log scale</label>
+        </div>
+        <div class="chart" id="chart"></div>
+        <div class="glabels" id="glabels"></div>
+        <div class="key" id="key"></div>
+        <h2 style="margin-top:20px">Overhead per lookup</h2>
+        <table id="ovt"><thead><tr><th></th><th>UDP</th><th>DoT</th><th>DoH</th><th>DoQ</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+    <div id="how" class="panel">
+      <div class="card">
+        <h2>Why the first query costs more</h2>
+        <p class="note">Each block is one round trip at the current slider value. A new connection must finish its handshakes before the query can be sent; a reused connection pays only the last block.</p>
+        <div id="timelines"></div>
+        <p class="note"><b>Loss:</b> UDP and QUIC datagrams are dropped and recovered by the protocol or the client (UDP waits for a 1 s timeout). For DoT and DoH, loss is modelled as TCP retransmission delay. The downloadable testbed includes <code>netem_run.sh</code> for kernel-level emulation on Linux.</p>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+const T = ['udp','dot','doh','doq'];
+const LABEL = {udp:'UDP (Do53)',dot:'DoT',doh:'DoH (HTTP/2)',doq:'DoQ'};
+const COLOR = {udp:'#6b7280',dot:'#2563eb',doh:'#dc2626',doq:'#16a34a'};
+const PRESETS = [['Same machine',0,0],['Home broadband',20,0],['Mobile 4G',60,1],['Lossy Wi-Fi',30,5],['Intercontinental',150,0.5]];
+const $ = id => document.getElementById(id);
+let history = [], running = false, timer = null, saved = null, recorded = false;
+
+function fmt(v){ return v === null || v === undefined ? '-' : v >= 100 ? v.toFixed(0) : v.toFixed(1); }
+
+function syncLabels(){
+  $('rttv').textContent = $('rtt').value + ' ms';
+  $('lossv').textContent = $('loss').value + ' %';
+  $('nv').textContent = $('n').value;
+  drawTimelines();
+}
+['rtt','loss','n'].forEach(id => $(id).addEventListener('input', syncLabels));
+
+PRESETS.forEach(p => {
+  const b = document.createElement('button');
+  b.className = 'chip'; b.textContent = p[0];
+  b.onclick = () => { $('rtt').value = p[1]; $('loss').value = p[2]; syncLabels(); };
+  $('presets').appendChild(b);
+});
+
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === t));
+  document.querySelectorAll('.panel').forEach(x => x.classList.toggle('active', x.id === t.dataset.tab));
+  if (t.dataset.tab === 'saved') loadSaved();
+});
+
+
+const SAVED = {"rows": [{"scenario": "rtt0", "rtt": 0.0, "loss": 0.0, "transport": "udp", "mode": "cold", "median": 0.48, "p95": 0.6, "p99": 0.68, "n": 300}, {"scenario": "rtt0", "rtt": 0.0, "loss": 0.0, "transport": "udp", "mode": "warm", "median": 0.48, "p95": 0.61, "p99": 0.66, "n": 600}, {"scenario": "rtt0", "rtt": 0.0, "loss": 0.0, "transport": "dot", "mode": "cold", "median": 8.26, "p95": 9.32, "p99": 9.66, "n": 300}, {"scenario": "rtt0", "rtt": 0.0, "loss": 0.0, "transport": "dot", "mode": "warm", "median": 0.48, "p95": 0.64, "p99": 0.75, "n": 600}, {"scenario": "rtt0", "rtt": 0.0, "loss": 0.0, "transport": "doh", "mode": "cold", "median": 11.92, "p95": 14.04, "p99": 16.26, "n": 300}, {"scenario": "rtt0", "rtt": 0.0, "loss": 0.0, "transport": "doh", "mode": "warm", "median": 1.55, "p95": 1.91, "p99": 2.06, "n": 600}, {"scenario": "rtt0", "rtt": 0.0, "loss": 0.0, "transport": "doq", "mode": "cold", "median": 10.62, "p95": 12.9, "p99": 17.06, "n": 300}, {"scenario": "rtt0", "rtt": 0.0, "loss": 0.0, "transport": "doq", "mode": "warm", "median": 1.26, "p95": 1.63, "p99": 1.84, "n": 600}, {"scenario": "rtt20", "rtt": 20.0, "loss": 0.0, "transport": "udp", "mode": "cold", "median": 21.66, "p95": 22.48, "p99": 23.25, "n": 150}, {"scenario": "rtt20", "rtt": 20.0, "loss": 0.0, "transport": "udp", "mode": "warm", "median": 21.64, "p95": 22.05, "p99": 22.98, "n": 300}, {"scenario": "rtt20", "rtt": 20.0, "loss": 0.0, "transport": "dot", "mode": "cold", "median": 71.13, "p95": 72.83, "p99": 73.53, "n": 150}, {"scenario": "rtt20", "rtt": 20.0, "loss": 0.0, "transport": "dot", "mode": "warm", "median": 21.61, "p95": 21.93, "p99": 22.3, "n": 300}, {"scenario": "rtt20", "rtt": 20.0, "loss": 0.0, "transport": "doh", "mode": "cold", "median": 73.12, "p95": 75.31, "p99": 76.05, "n": 150}, {"scenario": "rtt20", "rtt": 20.0, "loss": 0.0, "transport": "doh", "mode": "warm", "median": 23.08, "p95": 23.71, "p99": 24.33, "n": 300}, {"scenario": "rtt20", "rtt": 20.0, "loss": 0.0, "transport": "doq", "mode": "cold", "median": 50.82, "p95": 52.96, "p99": 55.85, "n": 150}, {"scenario": "rtt20", "rtt": 20.0, "loss": 0.0, "transport": "doq", "mode": "warm", "median": 23.82, "p95": 25.0, "p99": 25.21, "n": 300}, {"scenario": "rtt50", "rtt": 50.0, "loss": 0.0, "transport": "udp", "mode": "cold", "median": 51.97, "p95": 52.31, "p99": 53.77, "n": 120}, {"scenario": "rtt50", "rtt": 50.0, "loss": 0.0, "transport": "udp", "mode": "warm", "median": 52.06, "p95": 52.37, "p99": 52.53, "n": 240}, {"scenario": "rtt50", "rtt": 50.0, "loss": 0.0, "transport": "dot", "mode": "cold", "median": 161.14, "p95": 163.29, "p99": 164.87, "n": 120}, {"scenario": "rtt50", "rtt": 50.0, "loss": 0.0, "transport": "dot", "mode": "warm", "median": 51.86, "p95": 52.19, "p99": 52.43, "n": 240}, {"scenario": "rtt50", "rtt": 50.0, "loss": 0.0, "transport": "doh", "mode": "cold", "median": 162.85, "p95": 165.68, "p99": 167.06, "n": 120}, {"scenario": "rtt50", "rtt": 50.0, "loss": 0.0, "transport": "doh", "mode": "warm", "median": 53.2, "p95": 53.88, "p99": 54.21, "n": 240}, {"scenario": "rtt50", "rtt": 50.0, "loss": 0.0, "transport": "doq", "mode": "cold", "median": 110.54, "p95": 113.11, "p99": 115.65, "n": 120}, {"scenario": "rtt50", "rtt": 50.0, "loss": 0.0, "transport": "doq", "mode": "warm", "median": 52.9, "p95": 53.36, "p99": 53.53, "n": 240}, {"scenario": "rtt100", "rtt": 100.0, "loss": 0.0, "transport": "udp", "mode": "cold", "median": 101.79, "p95": 102.1, "p99": 102.68, "n": 60}, {"scenario": "rtt100", "rtt": 100.0, "loss": 0.0, "transport": "udp", "mode": "warm", "median": 101.92, "p95": 102.29, "p99": 102.33, "n": 120}, {"scenario": "rtt100", "rtt": 100.0, "loss": 0.0, "transport": "dot", "mode": "cold", "median": 309.15, "p95": 311.72, "p99": 312.18, "n": 60}, {"scenario": "rtt100", "rtt": 100.0, "loss": 0.0, "transport": "dot", "mode": "warm", "median": 101.7, "p95": 102.07, "p99": 102.18, "n": 120}, {"scenario": "rtt100", "rtt": 100.0, "loss": 0.0, "transport": "doh", "mode": "cold", "median": 313.13, "p95": 315.61, "p99": 323.7, "n": 60}, {"scenario": "rtt100", "rtt": 100.0, "loss": 0.0, "transport": "doh", "mode": "warm", "median": 103.55, "p95": 104.5, "p99": 105.24, "n": 120}, {"scenario": "rtt100", "rtt": 100.0, "loss": 0.0, "transport": "doq", "mode": "cold", "median": 211.22, "p95": 213.66, "p99": 219.43, "n": 60}, {"scenario": "rtt100", "rtt": 100.0, "loss": 0.0, "transport": "doq", "mode": "warm", "median": 103.05, "p95": 103.46, "p99": 103.85, "n": 120}, {"scenario": "loss1", "rtt": 20.0, "loss": 0.01, "transport": "udp", "mode": "cold", "median": 21.5, "p95": 22.01, "p99": 1023.33, "n": 200}, {"scenario": "loss1", "rtt": 20.0, "loss": 0.01, "transport": "udp", "mode": "warm", "median": 21.65, "p95": 22.07, "p99": 1023.64, "n": 400}, {"scenario": "loss1", "rtt": 20.0, "loss": 0.01, "transport": "dot", "mode": "cold", "median": 69.92, "p95": 270.91, "p99": 1269.38, "n": 200}, {"scenario": "loss1", "rtt": 20.0, "loss": 0.01, "transport": "dot", "mode": "warm", "median": 21.59, "p95": 22.04, "p99": 222.09, "n": 400}, {"scenario": "loss1", "rtt": 20.0, "loss": 0.01, "transport": "doh", "mode": "cold", "median": 73.06, "p95": 274.03, "p99": 1078.36, "n": 200}, {"scenario": "loss1", "rtt": 20.0, "loss": 0.01, "transport": "doh", "mode": "warm", "median": 23.13, "p95": 23.94, "p99": 223.8, "n": 400}, {"scenario": "loss1", "rtt": 20.0, "loss": 0.01, "transport": "doq", "mode": "cold", "median": 50.5, "p95": 125.66, "p99": 188.75, "n": 200}, {"scenario": "loss1", "rtt": 20.0, "loss": 0.01, "transport": "doq", "mode": "warm", "median": 24.43, "p95": 25.2, "p99": 75.31, "n": 400}, {"scenario": "loss5", "rtt": 20.0, "loss": 0.05, "transport": "udp", "mode": "cold", "median": 21.78, "p95": 1023.99, "p99": 2025.58, "n": 150}, {"scenario": "loss5", "rtt": 20.0, "loss": 0.05, "transport": "udp", "mode": "warm", "median": 21.75, "p95": 1023.54, "p99": 1024.12, "n": 300}, {"scenario": "loss5", "rtt": 20.0, "loss": 0.05, "transport": "dot", "mode": "cold", "median": 71.06, "p95": 1070.89, "p99": 1276.47, "n": 150}, {"scenario": "loss5", "rtt": 20.0, "loss": 0.05, "transport": "dot", "mode": "warm", "median": 21.71, "p95": 222.05, "p99": 424.21, "n": 300}, {"scenario": "loss5", "rtt": 20.0, "loss": 0.05, "transport": "doh", "mode": "cold", "median": 75.14, "p95": 1272.97, "p99": 1475.49, "n": 150}, {"scenario": "loss5", "rtt": 20.0, "loss": 0.05, "transport": "doh", "mode": "warm", "median": 23.53, "p95": 224.05, "p99": 426.85, "n": 300}, {"scenario": "loss5", "rtt": 20.0, "loss": 0.05, "transport": "doq", "mode": "cold", "median": 52.66, "p95": 247.15, "p99": 380.35, "n": 150}, {"scenario": "loss5", "rtt": 20.0, "loss": 0.05, "transport": "doq", "mode": "warm", "median": 23.89, "p95": 74.2, "p99": 76.7, "n": 300}], "overhead": {"udp": {"cold_pkts": 2, "cold_bytes": 138, "warm_pkts": 2.0, "warm_bytes": 139.84}, "dot": {"cold_pkts": 15, "cold_bytes": 3463, "warm_pkts": 2.0, "warm_bytes": 235.84}, "doh": {"cold_pkts": 22, "cold_bytes": 4255, "warm_pkts": 4.99, "warm_bytes": 501.44}, "doq": {"cold_pkts": 16, "cold_bytes": 10251, "warm_pkts": 2.64, "warm_bytes": 247.58}}};
+const SIM = {
+  k: {udp:1, dot:3, doh:3, doq:2},
+  coldC: {udp:0.5, dot:8.3, doh:11.9, doq:10.6},
+  warmC: {udp:0.5, dot:0.5, doh:1.6, doq:1.3},
+  state: {status:'idle', done:0, total:0, phase:'', partial:{}, params:{}, error:null, cancel:false},
+  job: null
+};
+function randn(){ let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+function rtoPenalty(p, rtt){
+  let pen = 0, rto = Math.max(200, 2 * rtt);
+  while (p > 0 && Math.random() < p) { pen += rto; rto *= 2; }
+  return pen;
+}
+function simQuery(t, mode, rtt, lossPct){
+  const p = lossPct / 100;
+  let base = mode === 'cold' ? SIM.k[t] * rtt + SIM.coldC[t] : rtt + SIM.warmC[t];
+  base *= Math.exp(0.03 * randn());
+  base += Math.abs(0.15 * randn());
+  if (p === 0) return base;
+  if (t === 'udp') {
+    let extra = 0, tries = 0;
+    while (tries < 3 && Math.random() > Math.pow(1 - p, 2)) { extra += 1000; tries++; }
+    return tries >= 3 ? null : base + extra;
+  }
+  if (t === 'dot' || t === 'doh') {
+    let extra = 0;
+    const chunks = mode === 'cold' ? 6 : 2;
+    for (let i = 0; i < chunks; i++) extra += rtoPenalty(p, rtt);
+    if (mode === 'cold') for (let i = 0; i < 2; i++) if (Math.random() < p) extra += 1000;
+    return base + extra;
+  }
+  let extra = 0;
+  const dgrams = mode === 'cold' ? 8 : 2;
+  const pto = mode === 'cold' ? 3 * rtt + 80 : 2 * rtt + 10;
+  for (let i = 0; i < dgrams; i++) if (Math.random() < p) extra += pto;
+  return base + extra;
+}
+function pctl(arr, q){ const a = arr.slice().sort((x, y) => x - y); return a[Math.round(q / 100 * (a.length - 1))]; }
+function summarizeSim(values, n){
+  const ok = values.filter(v => v !== null);
+  if (!ok.length) return {median:null, p95:null, min:null, max:null, fail:n, raw:[]};
+  const r2 = v => Math.round(v * 100) / 100;
+  return {median:r2(pctl(ok, 50)), p95:r2(pctl(ok, 95)), min:r2(Math.min(...ok)), max:r2(Math.max(...ok)), fail:n - ok.length, raw:ok.map(r2)};
+}
+function startSim(rtt, lossPct, n){
+  const S = SIM.state;
+  Object.assign(S, {status:'running', done:0, total:n * 2 * 4, phase:'starting', partial:{}, params:{rtt:rtt, loss:lossPct, n:n}, error:null, cancel:false});
+  const plan = [];
+  ['udp','dot','doh','doq'].forEach(t => ['cold','warm'].forEach(m => plan.push([t, m])));
+  let step = 0, acc = {};
+  const per = Math.max(1, Math.ceil(n / 6));
+  let idx = 0;
+  const timer = setInterval(() => {
+    if (S.cancel) { S.status = 'cancelled'; S.phase = 'cancelled'; clearInterval(timer); return; }
+    const [t, m] = plan[step];
+    const key = t + m;
+    acc[key] = acc[key] || [];
+    S.phase = (t === 'udp' ? 'UDP (Do53)' : t === 'dot' ? 'DoT' : t === 'doh' ? 'DoH (HTTP/2)' : 'DoQ') + (m === 'cold' ? ': new connection per query' : ': reused connection');
+    for (let i = 0; i < per && idx < n; i++, idx++) { acc[key].push(simQuery(t, m, rtt, lossPct)); S.done++; }
+    if (idx >= n) {
+      idx = 0; step++;
+      if (m === 'warm') S.partial[t] = {cold:summarizeSim(acc[t + 'cold'], n), warm:summarizeSim(acc[t + 'warm'], n)};
+      if (step >= plan.length) { S.status = 'done'; S.phase = 'finished'; clearInterval(timer); }
+    }
+  }, 120);
+}
+async function api(path, body){
+  if (path === '/api/status') return JSON.parse(JSON.stringify(SIM.state));
+  if (path === '/api/saved') return SAVED;
+  if (path === '/api/cancel') { SIM.state.cancel = true; return {ok:true}; }
+  if (path === '/api/run') {
+    if (SIM.state.status === 'running') return {error:'a run is already in progress'};
+    startSim(Math.max(0, Math.min(300, +body.rtt)), Math.max(0, Math.min(20, +body.loss)), Math.max(3, Math.min(200, Math.round(+body.n))));
+    return {ok:true};
+  }
+  return {error:'not found'};
+}
+
+
+$('run').onclick = async () => {
+  if (running) { await api('/api/cancel', {}); return; }
+  recorded = false;
+  const res = await api('/api/run', {rtt:+$('rtt').value, loss:+$('loss').value, n:+$('n').value});
+  if (res.error) { $('phase').textContent = res.error; return; }
+  startPolling();
+};
+
+function startPolling(){
+  if (timer) clearInterval(timer);
+  timer = setInterval(poll, 350);
+  poll();
+}
+
+async function poll(){
+  const s = await api('/api/status');
+  running = s.status === 'running';
+  const pill = $('pill');
+  pill.textContent = s.status; pill.className = 'pill ' + s.status;
+  $('run').textContent = running ? 'Cancel' : 'Run experiment';
+  $('run').classList.toggle('cancel', running);
+  $('bar').style.width = (s.total ? 100 * s.done / s.total : 0) + '%';
+  $('phase').textContent = s.status === 'error' ? s.error : s.phase;
+  renderLive(s);
+  if (!running) {
+    clearInterval(timer); timer = null;
+    if (s.status === 'done' && !recorded) { recorded = true; history.push({p:s.params, r:s.partial}); renderHistory(); }
+  }
+}
+
+function renderLive(s){
+  if (!s.params || !s.params.n) return;
+  const p = s.params;
+  $('liveTitle').textContent = `RTT ${p.rtt} ms, loss ${p.loss} %, ${p.n} queries per row`;
+  let max = 1;
+  T.forEach(t => { const r = s.partial[t]; if (r) ['cold','warm'].forEach(m => max = Math.max(max, r[m].p95 || 0, r[m].median || 0)); });
+  $('cards').innerHTML = T.map(t => {
+    const r = s.partial[t];
+    if (!r) return `<div class="t-card" style="--c:${COLOR[t]}"><h3>${LABEL[t]}</h3><div class="waiting">${running ? 'waiting for results...' : 'no data'}</div></div>`;
+    const rows = ['cold','warm'].map(m => {
+      const x = r[m];
+      const rtts = p.rtt > 0 && x.median !== null ? ` &middot; ${(x.median / p.rtt).toFixed(1)} RTT` : '';
+      const bad = x.fail ? ` <span class="badge bad">${x.fail} failed</span>` : '';
+      return `<div class="row"><div class="lbl"><span>${m === 'cold' ? 'New connection' : 'Reused connection'}${bad}</span><b>${fmt(x.median)} ms${rtts} &middot; p95 ${fmt(x.p95)}</b></div>
+        <div class="track"><div class="fill ${m}" style="width:${100 * (x.median || 0) / max}%"></div><div class="whisk" style="left:calc(${Math.min(99.5, 100 * (x.p95 || 0) / max)}% - 1px)"></div></div></div>`;
+    }).join('');
+    const ratio = r.cold.median && r.warm.median ? `<span class="badge">cold / warm = ${(r.cold.median / r.warm.median).toFixed(1)}x</span>` : '';
+    return `<div class="t-card" style="--c:${COLOR[t]}"><h3>${LABEL[t]} ${ratio}</h3>${rows}</div>`;
+  }).join('');
+}
+
+function renderHistory(){
+  $('hist').querySelector('tbody').innerHTML = history.map((h, i) =>
+    `<tr><td>${i + 1}</td><td>${h.p.rtt} ms</td><td>${h.p.loss} %</td>` +
+    T.map(t => `<td>${fmt(h.r[t].cold.median)} / ${fmt(h.r[t].warm.median)}</td>`).join('') + '</tr>').join('');
+}
+
+$('clear').onclick = () => { history = []; renderHistory(); };
+
+const SCEN = [['rtt0','0 ms'],['rtt20','20 ms'],['rtt50','50 ms'],['rtt100','100 ms'],['loss1','20 ms, 1% loss'],['loss5','20 ms, 5% loss']];
+
+async function loadSaved(){
+  if (!saved) saved = await api('/api/saved');
+  drawSaved();
+}
+['metric','mode','logy'].forEach(id => $(id).addEventListener('change', () => saved && drawSaved()));
+
+function drawSaved(){
+  const rows = saved.rows;
+  if (!rows.length) { $('chart').innerHTML = '<div class="waiting">No saved results found in results/summary.csv</div>'; return; }
+  const metric = $('metric').value, mode = $('mode').value, log = $('logy').checked;
+  const val = (sc, t) => { const r = rows.find(x => x.scenario === sc && x.transport === t && x.mode === mode); return r ? r[metric] : 0; };
+  const all = SCEN.flatMap(s => T.map(t => val(s[0], t))).filter(v => v > 0);
+  const max = Math.max(...all), min = Math.max(0.1, Math.min(...all));
+  const h = v => log ? Math.max(1, 100 * (Math.log10(Math.max(v, min)) - Math.log10(min) + 0.15) / (Math.log10(max) - Math.log10(min) + 0.15)) : 100 * v / max;
+  $('chart').innerHTML = SCEN.map(s => `<div class="group"><div class="bars">${T.map(t => {
+    const v = val(s[0], t);
+    return `<div class="bar" title="${LABEL[t]}: ${fmt(v)} ms" style="--c:${COLOR[t]};height:${h(v) * 0.88}%"><span>${fmt(v)}</span></div>`;
+  }).join('')}</div></div>`).join('');
+  $('glabels').innerHTML = SCEN.map(s => `<div>${s[1]}</div>`).join('');
+  $('key').innerHTML = T.map(t => `<span style="--c:${COLOR[t]}"><i></i>${LABEL[t]}</span>`).join('') + '<span class="note">values in ms</span>';
+  const ov = saved.overhead;
+  if (ov && ov.udp) {
+    const line = (name, k, d) => `<tr><td>${name}</td>${T.map(t => `<td>${Number(ov[t][k]).toLocaleString(undefined, {maximumFractionDigits:d})}</td>`).join('')}</tr>`;
+    $('ovt').querySelector('tbody').innerHTML = line('IP bytes, new connection','cold_bytes',0) + line('IP bytes, each further query','warm_bytes',0) + line('Packets, new connection','cold_pkts',0) + line('Packets, each further query','warm_pkts',1);
+  }
+}
+
+function drawTimelines(){
+  const rtt = +$('rtt').value || 0;
+  const defs = {
+    udp:[['query + response',1]],
+    dot:[['TCP handshake',1],['TLS 1.3 handshake',1],['query + response',1]],
+    doh:[['TCP handshake',1],['TLS 1.3 handshake',1],['query + response',1]],
+    doq:[['QUIC + TLS handshake',1],['query + response',1]]
+  };
+  $('timelines').innerHTML = T.map(t => {
+    const total = defs[t].reduce((a, b) => a + b[1], 0);
+    const segs = defs[t].map((s, i) => `<div style="flex:${s[1]};background:${COLOR[t]};opacity:${i === defs[t].length - 1 ? 1 : 0.6}">${s[0]}</div>`).join('');
+    return `<div class="tl"><h3>${LABEL[t]}: new connection = ${total} RTT${rtt ? ' (' + total * rtt + ' ms)' : ''}, reused = 1 RTT${rtt ? ' (' + rtt + ' ms)' : ''}</h3>
+      <div style="width:${total / 3 * 100}%"><div class="seq">${segs}</div></div></div>`;
+  }).join('');
+}
+
+syncLabels();
+poll();
+</script>
+</body>
+</html>
